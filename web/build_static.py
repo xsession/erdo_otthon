@@ -43,7 +43,8 @@ def main() -> int:
     if not args.skip_fetch:
         app.refresh_lock.acquire()
         app.refreshing = True
-        app._refresh_worker()  # synchronous; releases the lock itself
+        app._refresh_worker()  # synchronous; releases the lock itself, geocodes new addresses
+    located = app.locate_listings()  # cheap re-run from the geocode cache; also covers --skip-fetch
 
     state = app.state()
     state["refreshing"] = False
@@ -76,6 +77,7 @@ def main() -> int:
         (crime / f"{name}.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         maps += 1
 
+    print(f"Locations: {located}")
     ok = sum(1 for s in state["sources"] if str(s["status"]).startswith("OK"))
     print(f"Static site: {out} · {len(state['listings'])} listings · {maps} police maps · {ok}/{len(state['sources'])} sources OK")
     for s in state["sources"]:

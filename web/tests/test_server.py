@@ -73,6 +73,37 @@ class ListingTests(unittest.TestCase):
             server.validate_fetch_url("http://example.org/feed")
 
 
+class PlaceParsingTests(unittest.TestCase):
+    def parse(self, **raw):
+        return server.normalize_listing({"url": "https://example.org/1", **raw})
+
+    def test_portal_card_text_becomes_district_and_street(self):
+        item = self.parse(district="Budapest IX. kerület Üllői út 230 000 Ft Kalkulált € ár: 622 € Alapterület: 50.00m 2")
+        self.assertEqual(item["district"], "Budapest IX. kerület")
+        self.assertEqual(item["locationAddress"], "Budapest IX. kerület, Üllői út")
+        self.assertEqual(json.loads(item["geocodeQuery"])["street"], "Üllői út")
+
+    def test_street_before_district_keeps_house_number(self):
+        item = self.parse(district="Rákóczi út 49 Budapest, VIII. kerület")
+        self.assertEqual(item["locationAddress"], "Budapest VIII. kerület, Rákóczi út 49")
+
+    def test_town_outside_budapest_gets_its_area(self):
+        item = self.parse(title="Kiadó Péceli családi ház", description="280 000 Ft/Hó Albérlet (ház) Pécel Alapterület: 50 m2")
+        self.assertEqual(item["district"], "Pécel")
+        self.assertEqual(item["locationPrecision"], "area")
+        self.assertTrue(server.in_region(item["latitude"], item["longitude"]))
+
+    def test_district_only_listing_uses_district_area(self):
+        item = self.parse(title="Kiadó lakás", description="Albérlet (lakás) Budapest X. kerület, Kőbánya Alapterület: 50 m2")
+        self.assertEqual(item["district"], "Budapest X. kerület")
+        self.assertEqual(item["locationPrecision"], "area")
+        self.assertIn("teljes kerület", item["locationLabel"])
+
+    def test_arabic_district_numbers_are_recognised(self):
+        self.assertEqual(server.canonical_district("17.kerület eladó"), "Budapest XVII. kerület")
+        self.assertEqual(server.canonical_district("Vecsés, kertvárosi rész"), "")
+
+
 class PersistenceAndCatalogTests(unittest.TestCase):
     def test_ignored_state_survives_upsert_and_can_be_restored(self):
         with tempfile.TemporaryDirectory() as temp:

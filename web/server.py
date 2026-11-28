@@ -34,6 +34,9 @@ PORT = int(os.environ.get("PORT", "8080"))
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 REFRESH_INTERVAL = max(900, int(os.environ.get("REFRESH_INTERVAL_SECONDS", "21600")))
 AUTO_REFRESH = os.environ.get("AUTO_REFRESH_ON_START", "true").lower() not in ("0", "false", "no")
+GEOCODER_URL = os.environ.get("GEOCODER_URL", "https://nominatim.openstreetmap.org/search")
+GEOCODE_ENABLED = os.environ.get("GEOCODE", "true").lower() not in ("0", "false", "no")
+GEOCODE_LIMIT = max(0, int(os.environ.get("GEOCODE_LIMIT_PER_REFRESH", "120")))
 
 DEFAULT_SOURCES = [
     ("Költözzbe · kiadó lakás", "https://koltozzbe.hu/kiado-lakas-alberlet-budapest?p2=250000&a1=60&r1=3", "koltozzbe"),
@@ -228,10 +231,15 @@ def normalize_listing(raw: dict, source_url: str = "") -> dict:
         lat, lon = float(item.get("latitude")), float(item.get("longitude"))
     except (TypeError, ValueError):
         lat = lon = None
-    if lat is not None and lon is not None and 47.3 <= lat <= 47.7 and 18.8 <= lon <= 19.4:
+    if lat is not None and lon is not None and in_region(lat, lon):
         result["latitude"], result["longitude"] = lat, lon
     else:
+        result["latitude"] = result["longitude"] = None
+    resolve_place(result)
+    if result["latitude"] is None:
         apply_neighborhood_location(result)
+    if result["latitude"] is None:
+        apply_area_location(result)
     return result
 
 
@@ -248,6 +256,166 @@ def apply_neighborhood_location(item: dict) -> None:
             item["locationPrecision"] = "area"
             item["locationLabel"] = "Csillaghegy városrész · közelítő terület"
             return
+
+
+REGION_BOX = (47.15, 18.6, 47.85, 19.75)  # Budapest and its agglomeration
+DATA_BOX = (47.3, 18.8, 47.7, 19.4)  # extent of the bundled police / BKK / OSM snapshots
+ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV",
+         "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII")
+STREET_TYPES = ("utca", "út", "útja", "tér", "tere", "körút", "sétány", "köz", "sor", "dűlő", "lépcső",
+                "fasor", "rakpart", "park", "liget", "lakótelep", "határút", "udvar", "árok")
+_DISTRICT_RE = re.compile(
+    r"(?u)(?:[Bb]udapest\s*,?\s*(?P<a>[IVXL]{1,5})(?![\w])\.?(?:\s*[Kk]er(?:ület|\.)?(?![\w]))?"
+    r"|(?<![\w.])(?P<b>[IVXL]{1,5}|\d{1,2})\.\s*[Kk]er(?:ület|\.)?(?![\w])"
+    r"|(?<![\w.])(?P<c>\d{1,2})\s+[Kk]erület(?![\w]))")
+_STREET_RE = re.compile(
+    r"(?u)(?<![\w-])(?P<name>[A-ZÁÉÍÓÖŐÚÜŰ][^\W\d_][\w.'-]*(?:[ \t]+[^\W\d_][\w.'-]*){0,3}?)[ \t]+"
+    r"(?P<type>" + "|".join(sorted(STREET_TYPES, key=len, reverse=True)) + r")(?![\w])"
+    r"(?:[ \t]+(?P<num>\d{1,3}(?:/?[a-zA-Z])?)(?![\d.,]|[ \t]*\d|[ \t]*(?:m\b|m2|m²|Ft|szob|E\b|M\b|%|nm)))?")
+_STREET_STOP = {"budapest", "kiadó", "eladó", "lakás", "ház", "albérlet", "házrész", "ingatlan", "ker", "kerület"}
+
+
+def in_region(lat: float, lon: float) -> bool:
+    return REGION_BOX[0] <= lat <= REGION_BOX[2] and REGION_BOX[1] <= lon <= REGION_BOX[3]
+
+
+def in_data_box(lat: float, lon: float) -> bool:
+    return DATA_BOX[0] <= lat <= DATA_BOX[2] and DATA_BOX[1] <= lon <= DATA_BOX[3]
+
+
+def _load_places(path: Path = WEB_ROOT / "places.tsv") -> dict:
+    places = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            kind, name, lat, lon, bounds = line.split("\t")[:5]
+            places[name] = {"kind": kind, "name": name, "latitude": float(lat), "longitude": float(lon),
+                            "bounds": tuple(float(x) for x in bounds.split(","))}
+    except OSError:
+        pass
+    return places
+
+
+PLACES = _load_places()
+_TOWN_RE = re.compile(
+    r"(?u)(?<![\w-])(" + "|".join(re.escape(n) for n in sorted((n for n, p in PLACES.items() if p["kind"] == "town"), key=len, reverse=True)) + r")(?![\w-])"
+) if PLACES else None
+
+
+def canonical_district(text: str) -> str:
+    for match in _DISTRICT_RE.finditer(text or ""):
+        token = match.group("a") or match.group("b") or match.group("c") or ""
+        if token.isdigit():
+            token = ROMAN[int(token) - 1] if 1 <= int(token) <= 23 else ""
+        if token in ROMAN:
+            return f"Budapest {token}. kerület"
+    return ""
+
+
+def find_town(text: str) -> str:
+    if not _TOWN_RE:
+        return ""
+    match = _TOWN_RE.search(text or "")
+    return match.group(1) if match else ""
+
+
+def find_street(text: str) -> str:
+    cleaned = _DISTRICT_RE.sub(" | ", text or "")
+    for match in _STREET_RE.finditer(cleaned):
+        words = match.group("name").split()
+        while words and (words[0].casefold().strip(".,") in _STREET_STOP or words[0].casefold() in ("a", "az")):
+            words = words[1:]
+        if not words or words[0][0].islower():
+            continue
+        street = " ".join(words + [match.group("type")])
+        if match.group("num"):
+            street += " " + match.group("num")
+        return street
+    return ""
+
+
+def resolve_place(item: dict) -> None:
+    """Derive a clean district or town, an optional street, and a geocoding query."""
+    head = " | ".join(clean_text(item.get(key), 600) for key in ("district", "locationAddress", "title"))
+    body = clean_text(item.get("description"), 600)
+    district = canonical_district(head) or canonical_district(body)
+    town = "" if district else (find_town(head) or find_town(body))
+    place = district or town
+    if not place:
+        return
+    item["district"] = place
+    street = ""
+    for text in (clean_text(item.get("locationAddress"), 300), clean_text(item.get("district"), 300), head, body[:300]):
+        street = find_street(text)
+        if street:
+            break
+    if street:
+        item["locationAddress"] = f"{place}, {street}"
+        item["geocodeQuery"] = json.dumps({"street": street, "city": "Budapest" if district else town, "place": place}, ensure_ascii=False)
+    else:
+        # Keep a short "district, neighbourhood" address; drop card text that leaked into it.
+        current = re.split(r"(?iu)\s(?:Alapterület|Méret|Telekterület|Szob[aá]|[0-9][0-9 ]*Ft)\b", clean_text(item.get("locationAddress"), 300))[0].strip(" ,|")
+        keep = current and len(current) <= 60 and canonical_district(current) == district and (not town or town in current)
+        item["locationAddress"] = current if keep else place
+
+
+def apply_area_location(item: dict) -> None:
+    """Fall back to the bundled OSM area of the listing's Budapest district or nearby town."""
+    if item.get("latitude") is not None:
+        return
+    place = PLACES.get(item.get("district") or "")
+    if not place:
+        return
+    item["latitude"], item["longitude"] = place["latitude"], place["longitude"]
+    item["locationBounds"] = ",".join(str(x) for x in place["bounds"])
+    item["locationPrecision"] = "area"
+    kind = "kerület" if place["kind"] == "district" else "település"
+    item["locationLabel"] = f"{place['name']} · teljes {kind} (közelítő terület, a pontos cím nem ismert)"
+
+
+_GEOCODE_LOCK = threading.Lock()
+_LAST_GEOCODE = [0.0]
+
+
+def geocode_street(query: dict) -> tuple[float, float] | None:
+    """One OSM Nominatim lookup, at most one request per second, validated against the area."""
+    place = query.get("place", "")
+    params = {"q": f"{query['street']}, {place if place.startswith('Budapest') else query['city']}, Magyarország",
+              "format": "jsonv2", "limit": "5", "countrycodes": "hu"}
+    from urllib.parse import urlencode
+    request = Request(GEOCODER_URL + "?" + urlencode(params), headers={
+        "User-Agent": "ErdoOtthon-Web/0.17.0 (+public listing aggregator)", "Accept-Language": "hu",
+    })
+    with _GEOCODE_LOCK:
+        wait = 1.1 - (time.monotonic() - _LAST_GEOCODE[0])
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            with build_opener().open(request, timeout=20) as response:
+                rows = json.loads(response.read(500_000).decode("utf-8"))
+        finally:
+            _LAST_GEOCODE[0] = time.monotonic()
+    area = PLACES.get(place)
+    for row in rows if isinstance(rows, list) else []:
+        lat, lon = float(row["lat"]), float(row["lon"])
+        if not in_region(lat, lon):
+            continue
+        if area:
+            south, west, north, east = area["bounds"]
+            if not (south - 0.005 <= lat <= north + 0.005 and west - 0.005 <= lon <= east + 0.005):
+                continue  # same street name in another district or town
+        return lat, lon
+    return None
+
+
+def apply_geocode(item: dict, point: tuple[float, float], query: dict) -> None:
+    item["latitude"], item["longitude"] = point
+    item["locationBounds"] = ""
+    exact = bool(re.search(r"\d", query["street"]))
+    item["locationPrecision"] = "point" if exact else "street"
+    item["locationLabel"] = (f"{query['place']}, {query['street']} · "
+                             + ("házszám alapján becsült pont (OSM Nominatim)" if exact else "utca alapján becsült pont, a házszám nem ismert (OSM Nominatim)"))
 
 
 class AnchorCollector(HTMLParser):
@@ -576,6 +744,9 @@ class Store:
                 enabled INTEGER NOT NULL DEFAULT 1, last_sync INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'Még nem frissült'
             );
+            CREATE TABLE IF NOT EXISTS geocode_cache (
+                query TEXT PRIMARY KEY, latitude REAL, longitude REAL, checked_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS listings (
                 url TEXT PRIMARY KEY, source_id INTEGER NOT NULL, data TEXT NOT NULL,
                 first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
@@ -680,6 +851,22 @@ class Store:
             """, (url, source_id, json.dumps(item, ensure_ascii=False), first_seen, now_ms(), saved, ignored))
             self.db.commit()
             return (0 if old else 1), item
+
+    def cached_geocode(self, query: str):
+        with self.lock:
+            row = self.db.execute("SELECT latitude, longitude, checked_at FROM geocode_cache WHERE query=?", (query,)).fetchone()
+            return dict(row) if row else None
+
+    def store_geocode(self, query: str, point) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO geocode_cache(query,latitude,longitude,checked_at) VALUES(?,?,?,?)",
+                            (query, point[0] if point else None, point[1] if point else None, now_ms()))
+            self.db.commit()
+
+    def update_data(self, url: str, item: dict) -> None:
+        with self.lock:
+            self.db.execute("UPDATE listings SET data=? WHERE url=?", (json.dumps(item, ensure_ascii=False), url))
+            self.db.commit()
 
     def all_listings(self):
         with self.lock:
@@ -930,7 +1117,7 @@ class WebApp:
             })
             try:
                 lat, lon = float(item["latitude"]), float(item["longitude"])
-                if 47.3 <= lat <= 47.7 and 18.8 <= lon <= 19.4:
+                if in_data_box(lat, lon):
                     item["crimeSummary"] = self.catalog.crime_summary(lat, lon)
                     item["nearby"] = self.catalog.nearby(lat, lon)
             except (KeyError, TypeError, ValueError):
@@ -957,6 +1144,8 @@ class WebApp:
             lat, lon = float(item["latitude"]), float(item["longitude"])
         except (KeyError, TypeError, ValueError):
             return {"available": False, "message": "Ehhez a hirdetéshez nincs térképi helyadat."}
+        if not in_data_box(lat, lon):
+            return {"available": False, "message": "A rendőrségi pillanatkép csak Budapestet és közvetlen környékét fedi le."}
         return self.catalog.crime_events(lat, lon) | {"url": url}
 
     def refresh(self):
@@ -990,9 +1179,55 @@ class WebApp:
                         if "HTTP 429" in previous and now_ms() - int(source.get("last_sync") or 0) < 60 * 60 * 1000:
                             continue
                         self.store.source_status(source["id"], "Hiba: " + clean_text(exc, 400))
+            self.locate_listings()
         finally:
             self.refreshing = False
             self.refresh_lock.release()
+
+    def locate_listings(self, limit: int | None = None) -> dict:
+        """Re-parse stored places and geocode street addresses (cached; failures retried after 30 days)."""
+        budget = GEOCODE_LIMIT if limit is None else limit
+        stats = {"located": 0, "area": 0, "unlocated": 0, "lookups": 0}
+        for row in self.store.all_listings():
+            item = json.loads(row["data"])
+            before = json.dumps(item, sort_keys=True, ensure_ascii=False)
+            source_point = (item.get("latitude") is not None and item.get("locationPrecision") not in ("area", "street")
+                            and "Nominatim" not in str(item.get("locationLabel") or ""))
+            if not source_point:
+                # Area and geocoded places are recomputed from the text; lookups come from the cache.
+                item["latitude"] = item["longitude"] = None
+                item["locationPrecision"] = item["locationBounds"] = item["locationLabel"] = ""
+                item.pop("geocodeQuery", None)
+                resolve_place(item)
+                apply_neighborhood_location(item)
+                raw = item.get("geocodeQuery")
+                if raw and item.get("locationPrecision") in ("", "area", None):
+                    query = json.loads(raw)
+                    cached = self.store.cached_geocode(raw)
+                    fresh = cached and (cached["latitude"] is not None or now_ms() - cached["checked_at"] < 30 * 86400 * 1000)
+                    if not fresh and GEOCODE_ENABLED and budget > 0:
+                        budget -= 1
+                        stats["lookups"] += 1
+                        try:
+                            point = geocode_street(query)
+                        except Exception:
+                            point = None
+                            cached = None
+                        else:
+                            self.store.store_geocode(raw, point)
+                            cached = {"latitude": point[0] if point else None, "longitude": point[1] if point else None}
+                    if cached and cached.get("latitude") is not None:
+                        apply_geocode(item, (cached["latitude"], cached["longitude"]), query)
+                apply_area_location(item)
+            if item.get("locationPrecision") in ("point", "street"):
+                stats["located"] += 1
+            elif item.get("locationPrecision") == "area":
+                stats["area"] += 1
+            else:
+                stats["unlocated"] += 1
+            if json.dumps(item, sort_keys=True, ensure_ascii=False) != before:
+                self.store.update_data(row["url"], item)
+        return stats
 
     def action(self, payload: dict) -> dict:
         action = payload.get("action")
