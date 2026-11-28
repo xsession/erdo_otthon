@@ -140,7 +140,7 @@ final class FeedReader {
         String body=plain(text);
         Matcher street=Pattern.compile("(?iu)((?:[\\p{L}0-9.'-]+\\s+){0,5}(?:utca|út|tér|körút|sétány|köz|sor|dűlő|lépcső)\\s+\\d{1,3}[a-z]?(?:[-/]\\d{1,3}[a-z]?)?)(?=[.,;]|\\s+Budapest\\b|\\s+(?:Alapterület|Méret|Szobák|Szobaszám)\\b|$)").matcher(body);
         if(street.find())return district+", "+street.group(1).trim();
-        Matcher neighborhood=Pattern.compile(RegexCompat.unicodeWordBoundaries("(?iu)\\b(Csillag-?hegy|Csillagtelep(?:en)?|Békásmegyer|Római(?:\\s|-)?fürdő|Kaszásdűlő|Óbuda|Vérhalm(?:on)?|Újlipótváros|Gazdagrét|Kelenföld|Albertfalva|Hűvösvölgy|Pesthidegkút|Cinkota|Mátyásföld|Rákoskeresztúr|Angyalföld|Zugló|Kispest|Pesterzsébet|Soroksár)\\b")).matcher(body);
+        Matcher neighborhood=Pattern.compile(RegexCompat.unicodeWordBoundaries("(?iu)\\b(Csillag-?hegy|Csillagtelep(?:en)?|Békásmegyer|Római(?:\\s|-)?fürdő|Kaszásdűlő|Óbuda|Vérhalm(?:on)?|Újlipótváros|Gazdagrét|Kelenföld|Albertfalva|Hűvösvölgy|Pesthidegkút|Cinkota|Mátyásföld|Rákoskeresztúr|Rákosliget|Rákoscsaba|Rákoshegy|Rákoskert|Angyalföld|Zugló|Kispest|Pesterzsébet|Soroksár)\\b")).matcher(body);
         if(neighborhood.find())return district+", "+neighborhood.group(1).replaceAll("(?iu)csillag-hegy","Csillaghegy").replaceAll("(?iu)csillagtelepen","Csillagtelep").replaceAll("(?iu)Vérhalmon","Vérhalom");
         return "";
     }

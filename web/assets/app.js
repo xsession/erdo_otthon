@@ -232,4 +232,22 @@ const portals=[
  ['Facebook','Marketplace / csoportok','https://www.facebook.com/marketplace/budapest/propertyrentals/']
 ];
 $('portals').innerHTML=portals.map(p=>`<button class="portal" data-portal="${esc(p[2])}">${esc(p[0])}<span>${esc(p[1])} ↗</span></button>`).join('');
+const facebookGroups=[
+ 'Budapest albérlet 2026 kiadó lakások',
+ 'kiadó albérletek',
+ 'albérlet budapest',
+ 'budapesti albérletek (lakások) 250.000 Ft alatt',
+ 'kiadó lakások budapesten',
+ 'albérlet budapest - megfizethető áron',
+ 'olcsó albérlet kiadó',
+ 'Budapesti albérlet',
+ 'kiadó albérletek budapesten most',
+ 'albérlet budapest tulajdonostól',
+ 'albérlet kedvező áron',
+ 'kiadó albérlet (vecsés, gyál, üllő, gyömrő) monor',
+ '17.kerület eladó - kiadó ingatlanok',
+ 'albérlet a XVII. kerületben és környékén',
+ 'albérlet vecsés, gyál környéke'
+];
+$('facebook-groups').innerHTML=facebookGroups.map(name=>`<button class="portal" data-portal="https://www.facebook.com/search/groups/?q=${encodeURIComponent(name)}">${esc(name)}<span>Csoport keresése Facebookon ↗</span></button>`).join('');
 if(window.Native)Native.ready();else render();

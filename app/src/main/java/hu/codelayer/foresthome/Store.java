@@ -11,7 +11,7 @@ import org.json.JSONObject;
 
 final class Store extends SQLiteOpenHelper {
     private final Context appContext;
-    Store(Context context) { super(context, "foresthome.db", null, 6); appContext=context.getApplicationContext(); }
+    Store(Context context) { super(context, "foresthome.db", null, 7); appContext=context.getApplicationContext(); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sources (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, url TEXT NOT NULL UNIQUE, type TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, last_sync INTEGER DEFAULT 0, status TEXT DEFAULT 'Még nem frissült')");
@@ -27,6 +27,7 @@ final class Store extends SQLiteOpenHelper {
         if(oldVersion<4) addMapColumns(db);
         if(oldVersion<5) addLocationColumns(db);
         if(oldVersion<6) db.execSQL("ALTER TABLE listings ADD COLUMN ignored INTEGER NOT NULL DEFAULT 0");
+        if(oldVersion<7) seedSources(db);
     }
     private void addFeatureColumns(SQLiteDatabase db) {
         db.execSQL("ALTER TABLE listings ADD COLUMN heating TEXT");
@@ -54,7 +55,16 @@ final class Store extends SQLiteOpenHelper {
                 {"megveszLAK · Budapest kiadó lakás","https://megveszlak.hu/kiado-lakas-budapest","portal"},
                 {"Albérlet.hu · Budapest","https://www.alberlet.hu/kiado_alberlet/budapest","portal"},
                 {"Otthontérkép · Budapest kiadó","https://otthonterkep.hu/kiado+ingatlan/budapest","portal"},
-                {"Ingatlanok.hu · Budapest kiadó lakás","https://ingatlanok.hu/kiado/lakas/budapest","portal"}
+                {"Ingatlanok.hu · Budapest kiadó lakás","https://ingatlanok.hu/kiado/lakas/budapest","portal"},
+                {"megveszLAK · Budapest albérlet 250 ezer alatt","https://megveszlak.hu/alberlet-budapest-250ezerig","portal"},
+                {"megveszLAK · Budapest albérlet tulajdonostól","https://megveszlak.hu/alberlet-budapest-maganszemelytol","portal"},
+                {"megveszLAK · Olcsó albérlet Budapest","https://megveszlak.hu/olcso-alberlet-budapest","portal"},
+                {"megveszLAK · XVII. kerület albérlet","https://megveszlak.hu/alberlet-budapest-xvii-kerulet","portal"},
+                {"megveszLAK · Vecsés albérlet","https://megveszlak.hu/alberlet-vecses","portal"},
+                {"megveszLAK · Gyál albérlet","https://megveszlak.hu/alberlet-gyal","portal"},
+                {"megveszLAK · Üllő albérlet","https://megveszlak.hu/alberlet-ullo","portal"},
+                {"megveszLAK · Gyömrő albérlet","https://megveszlak.hu/alberlet-gyomro","portal"},
+                {"megveszLAK · Monor albérlet","https://megveszlak.hu/alberlet-monor","portal"}
         }) {
             ContentValues v=new ContentValues();v.put("name",source[0]);v.put("url",source[1]);v.put("type",source[2]);
             db.insertWithOnConflict("sources",null,v,SQLiteDatabase.CONFLICT_IGNORE);

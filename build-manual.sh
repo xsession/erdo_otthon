@@ -18,7 +18,7 @@ mkdir -p "$work/gen" "$work/classes" "$work/dex"
 "$tools/aapt2" link -o "$work/base.apk" -I "$platform" \
   --manifest app/src/main/AndroidManifest.xml \
   --min-sdk-version 26 --target-sdk-version 35 \
-  --version-code 19 --version-name 0.16.0 \
+  --version-code 20 --version-name 0.17.0 \
   --java "$work/gen" -A app/src/main/assets
 
 mapfile -t java_files < <(find app/src/main/java "$work/gen" -name '*.java' -type f | sort)
@@ -36,7 +36,7 @@ if [[ ! -f "$keystore" ]]; then
     -storepass android -keypass android -keyalg RSA -keysize 3072 -validity 3650 \
     -dname 'CN=ErdőOtthon Debug,O=Local Build,C=HU' >/dev/null 2>&1
 fi
-apk="$out/ErdoOtthon-0.16.0-debug.apk"
+apk="$out/ErdoOtthon-0.17.0-debug.apk"
 "$tools/apksigner" sign --ks "$keystore" --ks-key-alias foresthome-debug \
   --ks-pass pass:android --key-pass pass:android --out "$apk" "$work/aligned.apk"
 "$tools/apksigner" verify --verbose "$apk"

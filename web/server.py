@@ -46,6 +46,15 @@ DEFAULT_SOURCES = [
     ("Albérlet.hu · Budapest", "https://www.alberlet.hu/kiado_alberlet/budapest", "portal"),
     ("Otthontérkép · Budapest kiadó", "https://otthonterkep.hu/kiado+ingatlan/budapest", "portal"),
     ("Ingatlanok.hu · Budapest kiadó lakás", "https://ingatlanok.hu/kiado/lakas/budapest", "portal"),
+    ("megveszLAK · Budapest albérlet 250 ezer alatt", "https://megveszlak.hu/alberlet-budapest-250ezerig", "portal"),
+    ("megveszLAK · Budapest albérlet tulajdonostól", "https://megveszlak.hu/alberlet-budapest-maganszemelytol", "portal"),
+    ("megveszLAK · Olcsó albérlet Budapest", "https://megveszlak.hu/olcso-alberlet-budapest", "portal"),
+    ("megveszLAK · XVII. kerület albérlet", "https://megveszlak.hu/alberlet-budapest-xvii-kerulet", "portal"),
+    ("megveszLAK · Vecsés albérlet", "https://megveszlak.hu/alberlet-vecses", "portal"),
+    ("megveszLAK · Gyál albérlet", "https://megveszlak.hu/alberlet-gyal", "portal"),
+    ("megveszLAK · Üllő albérlet", "https://megveszlak.hu/alberlet-ullo", "portal"),
+    ("megveszLAK · Gyömrő albérlet", "https://megveszlak.hu/alberlet-gyomro", "portal"),
+    ("megveszLAK · Monor albérlet", "https://megveszlak.hu/alberlet-monor", "portal"),
 ]
 
 CATEGORIES = [
@@ -154,7 +163,7 @@ def normalize_listing(raw: dict, source_url: str = "") -> dict:
         if district_match:
             district = "Budapest " + district_match.group(1).strip()
     neighborhood = re.search(
-        r"(?iu)(Csillag-?hegy|Csillagtelep(?:en)?|Békásmegyer|Római(?:\s|-)?fürdő|Kaszásdűlő|Óbuda|Vérhalm(?:on)?|Újlipótváros|Gazdagrét|Kelenföld|Albertfalva|Hűvösvölgy|Pesthidegkút|Cinkota|Mátyásföld|Rákoskeresztúr|Angyalföld|Zugló|Kispest|Pesterzsébet|Soroksár)",
+        r"(?iu)(Csillag-?hegy|Csillagtelep(?:en)?|Békásmegyer|Római(?:\s|-)?fürdő|Kaszásdűlő|Óbuda|Vérhalm(?:on)?|Újlipótváros|Gazdagrét|Kelenföld|Albertfalva|Hűvösvölgy|Pesthidegkút|Cinkota|Mátyásföld|Rákoskeresztúr|Rákosliget|Rákoscsaba|Rákoshegy|Rákoskert|Angyalföld|Zugló|Kispest|Pesterzsébet|Soroksár)",
         combined,
     )
     if not district and neighborhood:
@@ -165,6 +174,8 @@ def normalize_listing(raw: dict, source_url: str = "") -> dict:
             district = "Budapest XVI. kerület"
         elif name in ("gazdagrét", "kelenföld", "albertfalva"):
             district = "Budapest XI. kerület"
+        elif name in ("rákoskeresztúr", "rákosliget", "rákoscsaba", "rákoshegy", "rákoskert"):
+            district = "Budapest XVII. kerület"
     if not location_address and neighborhood:
         normalized_neighborhood = re.sub(r"(?iu)^(Csillagtelep)en$", r"\1", neighborhood.group(1))
         location_address = f"{district or 'Budapest'}, {normalized_neighborhood}"
@@ -529,7 +540,7 @@ def fetch_source(source: dict) -> list[dict]:
     url = source["url"]
     validate_fetch_url(url)
     request = Request(url, headers={
-        "User-Agent": "ErdoOtthon-Web/0.16.0 (+public listing aggregator)",
+        "User-Agent": "ErdoOtthon-Web/0.17.0 (+public listing aggregator)",
         "Accept": "application/json, application/rss+xml, application/atom+xml, application/xml, text/html;q=0.9,*/*;q=0.5",
     })
     opener = build_opener(SafeHTTPSRedirect())
@@ -1044,7 +1055,7 @@ def get_app() -> WebApp:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ErdoOtthonWeb/0.16.0"
+    server_version = "ErdoOtthonWeb/0.17.0"
 
     def log_message(self, fmt, *args):
         # Avoid logging full query strings or source URLs.

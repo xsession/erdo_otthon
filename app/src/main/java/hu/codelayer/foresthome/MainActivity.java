@@ -40,7 +40,7 @@ public final class MainActivity extends Activity {
         }
         getWindow().setStatusBarColor(Color.rgb(13,34,32)); getWindow().setNavigationBarColor(Color.rgb(13,34,32));
         web=new WebView(this); web.getSettings().setJavaScriptEnabled(true); web.getSettings().setDomStorageEnabled(true); web.getSettings().setAllowFileAccess(false);
-        web.getSettings().setUserAgentString(web.getSettings().getUserAgentString()+" ErdoOtthon/0.16.0 (+https://codelayer.hu)");
+        web.getSettings().setUserAgentString(web.getSettings().getUserAgentString()+" ErdoOtthon/0.17.0 (+https://codelayer.hu)");
         web.getSettings().setAllowContentAccess(false); web.addJavascriptInterface(new Bridge(),"Native");
         web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v, String url){
             if(url.startsWith("file:///android_asset/")) return false;

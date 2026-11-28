@@ -29,9 +29,9 @@ Frissítés után a `docker compose up -d --build` újraépíti és újraindítj
 
 ## Adatforrások és korlátok
 
-- Az induló forráslista a Költözzbe, ingatlan.com, Zenga, Jófogás, megveszLAK, Albérlet.hu, Otthontérkép és Ingatlanok nyilvános keresőoldalait tartalmazza. Kézi HTTPS RSS/Atom vagy JSON adatfolyam is hozzáadható.
+- Az induló forráslista a Költözzbe, ingatlan.com, Zenga, Jófogás, megveszLAK, Albérlet.hu, Otthontérkép és Ingatlanok nyilvános keresőoldalait tartalmazza. A megveszLAK-ról külön figyeli a 250 000 Ft alatti, a magánszemélytől kiadó és az olcsó budapesti albérleteket, a XVII. kerületet, valamint Vecsés, Gyál, Üllő, Gyömrő és Monor albérleteit. Kézi HTTPS RSS/Atom vagy JSON adatfolyam is hozzáadható.
 - A portálok nyilvános HTML-kártyáit olvassa; egy portál oldalváltozása, JavaScriptes megjelenítése vagy kérésszűrése forráshibát okozhat. Sikertelen lekérés nem törli a már tárolt találatokat, és a Források fülön látszik az állapot.
-- A Facebook Marketplace és a privát csoportok tartalmát a szolgáltatás nem olvassa automatikusan. A csoport elmenthető, az egyes hirdetések URL-je kézzel/importálással adható hozzá.
+- A Facebook Marketplace és a privát csoportok tartalmát a szolgáltatás nem olvassa automatikusan. A csoport elmenthető, az egyes hirdetések URL-je kézzel/importálással adható hozzá. A Keresés fülön 15 figyelt albérletes csoportnév Facebook-csoportkeresésként nyitható meg; csatlakozás után a csoport facebook.com/groups/… linkjét a Források fülön lehet elmenteni.
 - A közlekedési, üzleti és rendőrségi térképréteg a projektbe csomagolt budapesti adatpillanatképeket használja. A térképcsempék az OpenStreetMap szolgáltatásából töltődnek be, ezért böngészőnek internetelérés kell. A rendőrségi pontok közelítő, nem teljes körű adatok; nem biztonsági pontszámok.
 - A hirdetésből hiányzó címet, erdőtávolságot vagy felszereltséget nem találja ki. Az ismert Csillaghegy/Csillag-hegy megnevezés területi középpontot és szaggatott környékhatárt adhat, nem pontos épülethelyet.
 
