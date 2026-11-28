@@ -45,6 +45,16 @@ node --check web/assets/bridge.js
 node --check web/assets/app.js
 ```
 
+## Hirdető- és fotóellenőrzés
+
+Minden frissítés után a szolgáltatás legfeljebb `DETAIL_LIMIT_PER_REFRESH` (alapból 80) hirdetés adatlapját tölti le (egyszerre 3-at; hibánál 6 óra, egyébként 7 nap múlva újra), és hirdetésenként legfeljebb `PHOTOS_PER_LISTING` (alapból 6) fotót. A kártyán a „Hirdető és fotók” rész jelzéseket mutat, nem pontszámot:
+
+- **Hirdető:** magánszemély vagy iroda/cég (ha a portál megmondja), hány hirdetése van a gyűjtésben, valamint sok hirdetés úgy, hogy nem irodaként hirdet. Személyneveket (magánhirdető, ügynök) nem tárol és nem tesz közzé, csak névtelen kulcsot; cégnevet igen.
+- **Szöveg:** tipikus csalási fordulatok (kaució/foglaló a megtekintés előtt, „külföldön vagyok”, kulcs futárral, Western Union/kripto, csak e-mail/WhatsApp), ugyanaz a leírás más helyszínű hirdetésben, illetve az m²-ár a kerületi medián 55%-a alatt.
+- **Fotók:** a fájl metaadataiban jelölt AI-eredet (IPTC DigitalSourceType, C2PA), AI-generátor vagy Stable Diffusion paraméterek, szerkesztőprogram (csak tájékoztatás). Ugyanaz a fotó más helyszínű hirdetésben figyelmeztetés; másik hirdetőnél azonos helyszínen óvatossági jel; azonos helyszínen ismeretlen hirdetőnél tájékoztatás (valószínűleg ugyanaz a lakás más portálon). Az újratömörített másolatokat a perceptuális hash csak akkor ismeri fel, ha a Pillow telepítve van (a GitHub Actions telepíti; a Docker-image nem, ott csak a bájtra azonos fotók egyeznek).
+
+**Korlát:** hogy egy fotó mennyire AI-val készült vagy módosított, ingyenes eszközzel nem mérhető megbízhatóan, és a portálok általában törlik a metaadatokat. A „nincs figyelmeztető jel” tehát nem jelenti, hogy a hirdetés valódi; megtekintés előtt ne utalj pénzt.
+
 ## GitHub Pages pillanatkép
 
 A `.github/workflows/pages.yml` minden pushnál és pull requestnél lefuttatja a teszteket. A `main` ágon, valamint hatóránként ütemezve (és kézzel a *Run workflow* gombbal) a `web/build_static.py` lekéri a forrásokat, és egy csak olvasható statikus változatot tesz közzé GitHub Pagesen. Az adatbázist a futások között az Actions cache őrzi, így az első megjelenés dátuma megmarad.

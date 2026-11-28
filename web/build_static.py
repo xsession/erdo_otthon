@@ -45,6 +45,7 @@ def main() -> int:
         app.refreshing = True
         app._refresh_worker()  # synchronous; releases the lock itself, geocodes new addresses
     located = app.locate_listings()  # cheap re-run from the geocode cache; also covers --skip-fetch
+    trust_levels = app.apply_trust()
 
     state = app.state()
     state["refreshing"] = False
@@ -78,6 +79,7 @@ def main() -> int:
         maps += 1
 
     print(f"Locations: {located}")
+    print(f"Advertiser/photo checks: {trust_levels} · perceptual photo hash: {'on' if server.trust.Image else 'off (install Pillow)'}")
     ok = sum(1 for s in state["sources"] if str(s["status"]).startswith("OK"))
     print(f"Static site: {out} · {len(state['listings'])} listings · {maps} police maps · {ok}/{len(state['sources'])} sources OK")
     for s in state["sources"]:

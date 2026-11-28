@@ -25,6 +25,8 @@ from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import trust
+
 
 WEB_ROOT = Path(__file__).resolve().parent
 ASSET_DIR = WEB_ROOT / "assets"
@@ -37,6 +39,9 @@ AUTO_REFRESH = os.environ.get("AUTO_REFRESH_ON_START", "true").lower() not in ("
 GEOCODER_URL = os.environ.get("GEOCODER_URL", "https://nominatim.openstreetmap.org/search")
 GEOCODE_ENABLED = os.environ.get("GEOCODE", "true").lower() not in ("0", "false", "no")
 GEOCODE_LIMIT = max(0, int(os.environ.get("GEOCODE_LIMIT_PER_REFRESH", "120")))
+DETAIL_LIMIT = max(0, int(os.environ.get("DETAIL_LIMIT_PER_REFRESH", "80")))
+PHOTOS_PER_LISTING = max(0, int(os.environ.get("PHOTOS_PER_LISTING", "6")))
+DETAIL_RECHECK_MS = 7 * 86400 * 1000
 
 DEFAULT_SOURCES = [
     ("Költözzbe · kiadó lakás", "https://koltozzbe.hu/kiado-lakas-alberlet-budapest?p2=250000&a1=60&r1=3", "koltozzbe"),
@@ -704,6 +709,22 @@ class SafeHTTPSRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def fetch_bytes(url: str, limit: int, accept: str = "*/*") -> bytes:
+    """HTTPS GET with the same public-host checks as feeds; raises ValueError on failure."""
+    validate_fetch_url(url)
+    request = Request(url, headers={"User-Agent": "ErdoOtthon-Web/0.17.0 (+public listing aggregator)", "Accept": accept})
+    try:
+        with build_opener(SafeHTTPSRedirect()).open(request, timeout=20) as response:
+            body = response.read(limit + 1)
+    except HTTPError as exc:
+        raise ValueError(f"HTTP {exc.code}") from exc
+    except URLError as exc:
+        raise ValueError("Nem érhető el: " + clean_text(exc.reason, 120)) from exc
+    if len(body) > limit:
+        raise ValueError("Túl nagy válasz.")
+    return body
+
+
 def fetch_source(source: dict) -> list[dict]:
     url = source["url"]
     validate_fetch_url(url)
@@ -744,6 +765,16 @@ class Store:
                 enabled INTEGER NOT NULL DEFAULT 1, last_sync INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'Még nem frissült'
             );
+            CREATE TABLE IF NOT EXISTS details (
+                url TEXT PRIMARY KEY, checked_at INTEGER NOT NULL, advertiser_key TEXT NOT NULL DEFAULT '',
+                advertiser_type TEXT NOT NULL DEFAULT 'unknown', agency_name TEXT NOT NULL DEFAULT '',
+                error TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS photos (
+                photo_url TEXT PRIMARY KEY, listing_url TEXT NOT NULL, sha TEXT NOT NULL DEFAULT '',
+                dhash TEXT NOT NULL DEFAULT '', flags TEXT NOT NULL DEFAULT '[]', checked_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS photos_listing ON photos(listing_url);
             CREATE TABLE IF NOT EXISTS geocode_cache (
                 query TEXT PRIMARY KEY, latitude REAL, longitude REAL, checked_at INTEGER NOT NULL
             );
@@ -862,6 +893,41 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO geocode_cache(query,latitude,longitude,checked_at) VALUES(?,?,?,?)",
                             (query, point[0] if point else None, point[1] if point else None, now_ms()))
             self.db.commit()
+
+    def details_due(self, limit: int) -> list[str]:
+        cutoff = now_ms() - DETAIL_RECHECK_MS
+        with self.lock:
+            rows = self.db.execute("""
+                SELECT l.url FROM listings l LEFT JOIN details d ON d.url=l.url
+                JOIN sources s ON s.id=l.source_id
+                WHERE s.type NOT IN ('manual','facebook')
+                  AND (d.url IS NULL OR d.checked_at < ? OR (d.error != '' AND d.checked_at < ?))
+                ORDER BY d.url IS NOT NULL, l.first_seen DESC LIMIT ?""", (cutoff, now_ms() - 6 * 3600 * 1000, limit)).fetchall()
+            return [row["url"] for row in rows]
+
+    def store_detail(self, url: str, key: str, kind: str, agency: str, error: str) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO details(url,checked_at,advertiser_key,advertiser_type,agency_name,error) VALUES(?,?,?,?,?,?)",
+                            (url, now_ms(), key, kind, agency, error))
+            self.db.commit()
+
+    def known_photo(self, photo_url: str) -> bool:
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM photos WHERE photo_url=?", (photo_url,)).fetchone() is not None
+
+    def store_photo(self, photo_url: str, listing_url: str, scan: dict) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO photos(photo_url,listing_url,sha,dhash,flags,checked_at) VALUES(?,?,?,?,?,?)",
+                            (photo_url, listing_url, scan["sha"], scan.get("dhash", ""), json.dumps(scan["flags"], ensure_ascii=False), now_ms()))
+            self.db.commit()
+
+    def trust_inputs(self) -> tuple[dict, dict]:
+        with self.lock:
+            details = {row["url"]: dict(row) for row in self.db.execute("SELECT * FROM details")}
+            photos: dict[str, list] = {}
+            for row in self.db.execute("SELECT listing_url, sha, dhash, flags FROM photos WHERE sha != ''"):
+                photos.setdefault(row["listing_url"], []).append({"sha": row["sha"], "dhash": row["dhash"], "flags": json.loads(row["flags"])})
+            return details, photos
 
     def update_data(self, url: str, item: dict) -> None:
         with self.lock:
@@ -1180,6 +1246,8 @@ class WebApp:
                             continue
                         self.store.source_status(source["id"], "Hiba: " + clean_text(exc, 400))
             self.locate_listings()
+            self.check_details()
+            self.apply_trust()
         finally:
             self.refreshing = False
             self.refresh_lock.release()
@@ -1228,6 +1296,48 @@ class WebApp:
             if json.dumps(item, sort_keys=True, ensure_ascii=False) != before:
                 self.store.update_data(row["url"], item)
         return stats
+
+    def _check_one(self, url: str) -> None:
+        apex = _portal_apex(urlsplit(url).hostname or "")
+        try:
+            body = fetch_bytes(url, 3_000_000, "text/html").decode("utf-8", "replace")
+            detail = trust.parse_detail(body, url, apex)
+        except Exception as exc:
+            self.store.store_detail(url, "", "unknown", "", clean_text(exc, 200) or "Hiba")
+            return
+        key = trust.advertiser_key(apex, detail["name"])
+        # Only company names are kept; people (private advertisers, agents) are stored as an anonymous key.
+        agency = trust.company_name(detail["name"]) if detail["type"] == "agency" else ""
+        for photo_url in detail["photos"][:PHOTOS_PER_LISTING]:
+            if self.store.known_photo(photo_url):
+                continue
+            try:
+                scan = trust.scan_image(fetch_bytes(photo_url, 6_000_000, "image/*"))
+            except Exception:
+                continue
+            self.store.store_photo(photo_url, url, scan)
+        self.store.store_detail(url, key, detail["type"], agency, "")
+
+    def check_details(self, limit: int | None = None) -> int:
+        """Fetch due detail pages (advertiser, photos) three at a time."""
+        urls = self.store.details_due(DETAIL_LIMIT if limit is None else limit)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(self._check_one, urls))
+        return len(urls)
+
+    def apply_trust(self) -> dict:
+        rows = self.store.all_listings()
+        items = [json.loads(row["data"]) for row in rows]
+        details, photos = self.store.trust_inputs()
+        results = trust.build_trust(items, details, photos)
+        levels: dict[str, int] = {}
+        for item in items:
+            result = results.get(item["url"])
+            levels[result["level"]] = levels.get(result["level"], 0) + 1
+            if item.get("trust") != result:
+                item["trust"] = result
+                self.store.update_data(item["url"], item)
+        return levels
 
     def action(self, payload: dict) -> dict:
         action = payload.get("action")

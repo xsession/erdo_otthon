@@ -34,6 +34,7 @@ jobs:
           node --check web/assets/bridge.js
           node --check web/static-bridge.js
           node --check web/assets/app.js
+          python3 -m py_compile web/trust.py
           node --check app/src/main/assets/app.js
       - name: Front-end and data snapshot tests
         run: |
@@ -56,6 +57,8 @@ jobs:
           path: .cache/foresthome.sqlite3
           key: listings-db-${{ github.run_id }}
           restore-keys: listings-db-
+      - name: Install Pillow (perceptual photo hashes)
+        run: python3 -m pip install --quiet pillow
       - name: Fetch sources and build static site
         run: |
           mkdir -p .cache
