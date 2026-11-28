@@ -1,0 +1,45 @@
+# ErdőOtthon web — Docker
+
+A projekt Android alkalmazásának böngészőben használható változata. A felület tartalmazza a keresési és ingatlanszűrőket, mentett és elrejtett hirdetéseket, forráskezelést, kézi Facebook/import funkciót, világos/sötét témát, hirdetésenkénti környéktérképeket, Budapest áttekintő térképet, közösségi közlekedési és üzletpontokat, valamint az elérhető rendőrségi eseményadatok havi idősorát és térképi pontjait.
+
+## Indítás Docker Compose-szal
+
+1. Docker Engine és Docker Compose szükséges.
+2. Másold a mintát `.env` néven, és adj meg egy saját, hosszú jelszót:
+
+   ```sh
+   cp .env.example .env
+   ```
+
+3. Indítsd el a szolgáltatást:
+
+   ```sh
+   docker compose up -d --build
+   ```
+
+4. Nyisd meg a `http://localhost:8080` címet. A böngésző Basic Auth ablakában add meg az `.env`-ben beállított jelszót; a felhasználónév tetszőleges.
+
+A konténer ellenőrző végpontja a `/health`. Az adatbázis a `erdo-otthon-data` nevű Docker volume-ban marad meg frissítés és újraindítás után. Leállítás: `docker compose down`; a tartós adatot is törlő `docker compose down -v` parancsot csak akkor használd, ha valóban ki akarod üríteni a mentett adatbázist.
+
+## Szerverre telepítés
+
+Alapból a szolgáltatás csak a gép helyi interfészén (`127.0.0.1`) érhető el. Nyilvános szerveren állítsd a `WEB_BIND=0.0.0.0` értéket, és tedd HTTPS-t biztosító reverse proxy mögé. A proxy továbbítsa a `Host` fejlécet, a hitelesítést pedig hagyja az alkalmazásnál. Egyetlen közös jelszó védi az egész adatbázist; több felhasználó nem kap külön fiókot vagy elkülönített listát.
+
+Frissítés után a `docker compose up -d --build` újraépíti és újraindítja a webalkalmazást, a külön volume-ban tárolt adatbázist megtartva. A Docker image nem fut root felhasználóként, csak a szükséges adatkönyvtár írható, és nincs benne külső Python-csomagfüggőség.
+
+## Adatforrások és korlátok
+
+- Az induló forráslista a Költözzbe, ingatlan.com, Zenga, Jófogás, megveszLAK, Albérlet.hu, Otthontérkép és Ingatlanok nyilvános keresőoldalait tartalmazza. Kézi HTTPS RSS/Atom vagy JSON adatfolyam is hozzáadható.
+- A portálok nyilvános HTML-kártyáit olvassa; egy portál oldalváltozása, JavaScriptes megjelenítése vagy kérésszűrése forráshibát okozhat. Sikertelen lekérés nem törli a már tárolt találatokat, és a Források fülön látszik az állapot.
+- A Facebook Marketplace és a privát csoportok tartalmát a szolgáltatás nem olvassa automatikusan. A csoport elmenthető, az egyes hirdetések URL-je kézzel/importálással adható hozzá.
+- A közlekedési, üzleti és rendőrségi térképréteg a projektbe csomagolt budapesti adatpillanatképeket használja. A térképcsempék az OpenStreetMap szolgáltatásából töltődnek be, ezért böngészőnek internetelérés kell. A rendőrségi pontok közelítő, nem teljes körű adatok; nem biztonsági pontszámok.
+- A hirdetésből hiányzó címet, erdőtávolságot vagy felszereltséget nem találja ki. Az ismert Csillaghegy/Csillag-hegy megnevezés területi középpontot és szaggatott környékhatárt adhat, nem pontos épülethelyet.
+
+## Helyi ellenőrzés
+
+```sh
+python3 -m unittest discover -s web/tests -v
+python3 -m py_compile web/server.py
+node --check web/assets/bridge.js
+node --check web/assets/app.js
+```

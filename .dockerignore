@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!web/
+!web/**
+web/data/
+web/data/**
+web/__pycache__/
+web/__pycache__/**
+web/tests/
+web/tests/**
