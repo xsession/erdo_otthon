@@ -1,0 +1,85 @@
+name: Tests and GitHub Pages snapshot
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Web server tests
+        run: python3 -m unittest discover -s web/tests -v
+      - name: Syntax checks
+        run: |
+          python3 -m py_compile web/server.py web/build_static.py
+          node --check web/assets/bridge.js
+          node --check web/static-bridge.js
+          node --check web/assets/app.js
+          node --check app/src/main/assets/app.js
+      - name: Front-end and data snapshot tests
+        run: |
+          node tests/filter.test.cjs
+          python3 tests/nearby-snapshot.test.py
+          python3 tests/crime-snapshot.test.py
+
+  build:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore listing database
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/foresthome.sqlite3
+          key: listings-db-${{ github.run_id }}
+          restore-keys: listings-db-
+      - name: Fetch sources and build static site
+        run: |
+          mkdir -p .cache
+          python3 web/build_static.py --out _site --db .cache/foresthome.sqlite3
+      - name: Save listing database
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/foresthome.sqlite3
+          key: listings-db-${{ github.run_id }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

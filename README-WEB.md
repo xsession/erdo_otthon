@@ -43,3 +43,18 @@ python3 -m py_compile web/server.py
 node --check web/assets/bridge.js
 node --check web/assets/app.js
 ```
+
+## GitHub Pages pillanatkép
+
+A `.github/workflows/pages.yml` minden pushnál és pull requestnél lefuttatja a teszteket. A `main` ágon, valamint hatóránként ütemezve (és kézzel a *Run workflow* gombbal) a `web/build_static.py` lekéri a forrásokat, és egy csak olvasható statikus változatot tesz közzé GitHub Pagesen. Az adatbázist a futások között az Actions cache őrzi, így az első megjelenés dátuma megmarad.
+
+Beállítás egyszer: a repóban *Settings → Pages → Build and deployment → Source: GitHub Actions*.
+
+A Pages-oldal **nyilvános és jelszó nélküli**. Csak az automatikus források hirdetései kerülnek bele; Facebook-csoport, kézi import, mentés és elrejtés nem. A mentés és az elrejtés a látogató böngészőjében (localStorage) tárolódik. Forrás hozzáadása, kézi import és azonnali frissítés ott nem működik; ezekhez a Docker vagy az Android változat kell.
+
+Helyi próba:
+
+```sh
+python3 web/build_static.py --out _site --db .cache/foresthome.sqlite3
+python3 -m http.server 8090 --directory _site
+```
