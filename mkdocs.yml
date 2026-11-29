@@ -1,0 +1,77 @@
+site_name: ErdőOtthon
+site_description: Shared finder for forest-adjacent homes in and around Budapest — documentation
+repo_url: https://github.com/xsession/erdo_otthon
+repo_name: xsession/erdo_otthon
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: _docs_site
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: green
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: green
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Tutorials:
+      - tutorials/index.md
+      - 1. Try the public snapshot: tutorials/01-try-the-snapshot.md
+      - 2. Run your own server: tutorials/02-run-with-docker.md
+      - 3. Find a home: tutorials/03-find-a-home.md
+      - 4. Add a feed source: tutorials/04-add-a-source.md
+      - 5. Import Facebook posts: tutorials/05-facebook-groups.md
+      - 6. Build the Android app: tutorials/06-android-app.md
+      - 7. Publish the Pages snapshot: tutorials/07-publish-pages.md
+  - Theory of operation:
+      - theory/index.md
+      - Architecture: theory/architecture.md
+      - Sources and refresh cycle: theory/refresh-cycle.md
+      - Normalisation: theory/normalisation.md
+      - Locating a listing: theory/location.md
+      - Match status: theory/match-status.md
+      - Neighbourhood context data: theory/context-data.md
+      - Advertiser and photo checks: theory/trust-checks.md
+      - Storage: theory/storage.md
+      - Security model: theory/security.md
+      - Android internals: theory/android.md
+      - Static snapshot: theory/static-snapshot.md
+  - Reference:
+      - reference/configuration.md
+      - reference/feed-format.md
+      - reference/http-api.md
+      - reference/limitations.md
+      - reference/changelog.md
+  - Development: development.md
