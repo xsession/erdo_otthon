@@ -33,6 +33,7 @@ jobs:
           python3 -m py_compile web/server.py web/build_static.py
           node --check web/assets/bridge.js
           node --check web/static-bridge.js
+          node --check web/assets/fb-collector.js
           node --check web/assets/app.js
           python3 -m py_compile web/trust.py
           node --check app/src/main/assets/app.js

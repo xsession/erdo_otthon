@@ -154,6 +154,29 @@ def heating_from_text(text: str) -> str | None:
     return None
 
 
+FACEBOOK_HOSTS = ("facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com")
+_SEARCH_POST = re.compile(
+    r"(?iu)^\W*(?:sziasztok|hello|helló|üdv\w*|jó napot)?[\s!,.]*(?:[\w-]+\s+){0,6}?"
+    r"(?:keres(?:ek|ünk|ünk|nék|nénk)|szeretnék\s+(?:bérelni|kibérelni)|albérletet\s+keres)")
+
+
+def parse_post_price(text: str) -> int | None:
+    """Monthly rent or asking price from free-form post text (Facebook wording included)."""
+    text = clean_text(text).casefold().replace("\u00a0", " ")
+    patterns = [
+        (r"(?:ár|bérleti díj|díj|price)\s*:?\s*(\d{2,3})\s*(?:e|k|ezer)\b", 1_000),
+        (r"\b(\d{2,3})\s*(?:e|k|ezer)\s*(?:ft|huf)?\s*(?:/|per\s*)?\s*(?:hó|hónap|havonta|month)", 1_000),
+        (r"\b(\d{2,3}[ .]\d{3})\s*(?:ft|huf)?\s*(?:/|per\s*)?\s*(?:hó|hónap|havonta|month)", 1),
+    ]
+    for pattern, factor in patterns:
+        match = re.search(pattern, text)
+        if match:
+            value = int(re.sub(r"[ .]", "", match.group(1))) * factor
+            if 20_000 <= value <= 3_000_000:
+                return value
+    return parse_price(text)
+
+
 def normalize_listing(raw: dict, source_url: str = "") -> dict:
     item = dict(raw)
     url = str(item.get("url") or item.get("link") or "").strip()
@@ -304,7 +327,9 @@ def _load_places(path: Path = WEB_ROOT / "places.tsv") -> dict:
 
 PLACES = _load_places()
 _TOWN_RE = re.compile(
-    r"(?u)(?<![\w-])(" + "|".join(re.escape(n) for n in sorted((n for n, p in PLACES.items() if p["kind"] == "town"), key=len, reverse=True)) + r")(?![\w-])"
+    r"(?u)(?<![\w-])(" + "|".join(re.escape(n) for n in sorted((n for n, p in PLACES.items() if p["kind"] == "town"), key=len, reverse=True)) + r")"
+    # Locative suffixes ("Vecsésen", "Gyálon", "Monorra"); not the adjective "-i" ("Üllői út" is a Budapest street).
+    r"(?:en|on|ön|n|ban|ben|ba|be|ra|re|ról|ről|hoz|hez|höz|tól|től|ból|ből|nál|nél|ig)?(?![\w-])"
 ) if PLACES else None
 
 
@@ -814,6 +839,11 @@ class Store:
             )
             self.db.commit()
             return int(cur.lastrowid)
+
+    def source_by_url(self, url: str):
+        with self.lock:
+            row = self.db.execute("SELECT * FROM sources WHERE url=?", (url,)).fetchone()
+            return dict(row) if row else None
 
     def add_group(self, name: str, url: str) -> int:
         return self.add_source(name, url, "facebook", "Kézi import · nincs automatikus figyelés")
@@ -1339,6 +1369,57 @@ class WebApp:
                 self.store.update_data(item["url"], item)
         return levels
 
+    def import_facebook_posts(self, raw) -> dict:
+        """Import posts collected by the fb-collector bookmarklet from a group the user can see."""
+        data = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(data, dict) or data.get("type") != "erdo-otthon-facebook" or not isinstance(data.get("posts"), list):
+            raise ValueError("Ez nem az ErdőOtthon Facebook-gyűjtő által másolt adat.")
+        group = data.get("group") or {}
+        parsed = urlsplit(str(group.get("url", "")))
+        if parsed.scheme != "https" or parsed.hostname not in FACEBOOK_HOSTS or not re.fullmatch(r"/groups/[A-Za-z0-9._-]+/?", parsed.path):
+            raise ValueError("A csoport címe nem érvényes facebook.com/groups/… link.")
+        group_url = "https://www.facebook.com" + parsed.path.rstrip("/")
+        source = self.store.source_by_url(group_url)
+        if source and source["type"] != "facebook":
+            raise ValueError("Ez a cím már más típusú forrásként szerepel.")
+        source_id = source["id"] if source else self.store.add_group(clean_text(group.get("name"), 100) or "Facebook-csoport", group_url)
+        imported = new = searches = skipped = 0
+        for post in data["posts"][:300]:
+            if not isinstance(post, dict):
+                continue
+            url = str(post.get("url", ""))
+            target = urlsplit(url)
+            text = clean_text(post.get("text"), 5000)
+            if target.scheme != "https" or target.hostname not in FACEBOOK_HOSTS or not target.path.startswith(parsed.path.rstrip("/")) or len(text) < 30:
+                skipped += 1
+                continue
+            if _SEARCH_POST.search(text[:200]):
+                searches += 1
+                continue
+            first_line = next((line for line in str(post.get("text", "")).splitlines() if len(line.strip()) > 8), text)
+            added, _ = self.store.upsert(source_id, {
+                "url": url, "title": clean_text(first_line, 140), "description": text,
+                "priceHuf": parse_post_price(text),
+                "kind": "sale" if re.search(r"(?iu)\beladó\b", text) and not re.search(r"(?iu)\b(kiadó|albérlet)", text) else "rent",
+            })
+            imported += 1
+            new += added
+        self.store.source_status(source_id, f"Kézi import · {imported} bejegyzés ({new} új) · utolsó: {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}")
+        threading.Thread(target=self._after_import, daemon=True, name="facebook-import").start()
+        parts = [f"{imported} bejegyzés importálva ({new} új)"]
+        if searches:
+            parts.append(f"{searches} lakáskereső bejegyzés kihagyva")
+        if skipped:
+            parts.append(f"{skipped} érvénytelen vagy túl rövid kihagyva")
+        return {"ok": True, "message": " · ".join(parts) + "."}
+
+    def _after_import(self):
+        try:
+            self.locate_listings(limit=30)
+            self.apply_trust()
+        except Exception:
+            pass
+
     def action(self, payload: dict) -> dict:
         action = payload.get("action")
         if action == "addSource":
@@ -1357,6 +1438,8 @@ class WebApp:
             if not name or parsed.scheme != "https" or parsed.hostname not in ("facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com") or not re.fullmatch(r"/groups/[A-Za-z0-9._-]+/?", parsed.path):
                 raise ValueError("Közvetlen HTTPS Facebook-csoportlink szükséges (facebook.com/groups/…).")
             self.store.add_group(name, "https://www.facebook.com" + parsed.path.rstrip("/"))
+        elif action == "importFacebookPosts":
+            return self.import_facebook_posts(payload.get("raw") or "")
         elif action == "removeSource":
             self.store.remove_source(int(payload.get("id", 0)))
         elif action == "setEnabled":

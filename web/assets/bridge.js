@@ -59,6 +59,7 @@
     },
     addSource(raw) { call("addSource", { raw }); },
     addFacebookGroup(raw) { call("addFacebookGroup", { raw }); },
+    importFacebookPosts(raw) { call("importFacebookPosts", { raw }); },
     removeSource(id) { call("removeSource", { id }); },
     setEnabled(id, enabled) { call("setEnabled", { id, enabled }); },
     toggleSaved(url) { call("toggleSaved", { url }); },

@@ -104,6 +104,53 @@ class PlaceParsingTests(unittest.TestCase):
         self.assertEqual(server.canonical_district("Vecsés, kertvárosi rész"), "")
 
 
+class FacebookImportTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.app = server.WebApp.__new__(server.WebApp)
+        self.app.store = server.Store(Path(self.tmp.name) / "db.sqlite3")
+        self.app._after_import = lambda: None  # no geocoding in tests
+
+    def tearDown(self):
+        self.app.store.close()
+        self.tmp.cleanup()
+
+    def test_post_prices(self):
+        self.assertEqual(server.parse_post_price("Kiadó 2 szobás, 180e/hó + rezsi"), 180000)
+        self.assertEqual(server.parse_post_price("Bérleti díj: 220 000 Ft/hó"), 220000)
+        self.assertEqual(server.parse_post_price("Ár: 195k, kaució 2 havi"), 195000)
+
+    def test_import_creates_group_skips_searches_and_dedupes(self):
+        group = "https://www.facebook.com/groups/demo123"
+        raw = json.dumps({"type": "erdo-otthon-facebook", "version": 1, "group": {"url": group, "name": "Albérlet XVII."},
+            "posts": [
+                {"url": group + "/posts/111", "text": "Kiadó XVII. kerületben, Rákosligeten 3 szobás házrész, 75 m2, 230e/hó + rezsi. Kertkapcsolatos."},
+                {"url": group + "/posts/111", "text": "Kiadó XVII. kerületben, Rákosligeten 3 szobás házrész, 75 m2, 230e/hó + rezsi. Kertkapcsolatos."},
+                {"url": group + "/posts/222", "text": "Sziasztok! Albérletet keresek a XVII. kerületben max 200e-ig, 2 fő, kisállat nélkül."},
+                {"url": "https://example.org/x", "text": "Nem Facebook-link, ezt ki kell hagyni, mert nem a csoportból jön."},
+            ]})
+        result = self.app.import_facebook_posts(raw)
+        self.assertIn("2 bejegyzés importálva (1 új)", result["message"])
+        self.assertIn("1 lakáskereső", result["message"])
+        source = self.app.store.source_by_url(group)
+        self.assertEqual(source["type"], "facebook")
+        rows = self.app.store.all_listings()
+        self.assertEqual(len(rows), 1)
+        item = json.loads(rows[0]["data"])
+        self.assertEqual(item["priceHuf"], 230000)
+        self.assertEqual(item["district"], "Budapest XVII. kerület")
+        self.assertEqual(item["kind"], "rent")
+
+    def test_town_with_suffix_but_not_ulloi_ut(self):
+        self.assertEqual(server.find_town("Kiadó Vecsésen 2 szobás lakás"), "Vecsés")
+        self.assertEqual(server.find_town("Gyálon családi ház"), "Gyál")
+        self.assertEqual(server.find_town("Kiadó lakás az Üllői úton"), "")
+
+    def test_rejects_foreign_payload(self):
+        with self.assertRaises(ValueError):
+            self.app.import_facebook_posts('{"listings": []}')
+
+
 class PersistenceAndCatalogTests(unittest.TestCase):
     def test_ignored_state_survives_upsert_and_can_be_restored(self):
         with tempfile.TemporaryDirectory() as temp:

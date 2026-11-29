@@ -258,4 +258,5 @@ const facebookGroups=[
  'albérlet vecsés, gyál környéke'
 ];
 $('facebook-groups').innerHTML=facebookGroups.map(name=>`<button class="portal" data-portal="https://www.facebook.com/search/groups/?q=${encodeURIComponent(name)}">${esc(name)}<span>Csoport keresése Facebookon ↗</span></button>`).join('');
+if($('fb-import')&&window.Native&&Native.importFacebookPosts){$('fb-import').classList.remove('hidden');fetch('fb-collector.js').then(r=>r.ok?r.text():Promise.reject()).then(code=>{$('fb-bookmarklet').href='javascript:'+encodeURIComponent(code.replace(/^\/\*[\s\S]*?\*\/\s*/,''))}).catch(()=>{$('fb-bookmarklet').textContent='A gyűjtő nem tölthető be'});$('fb-bookmarklet').onclick=e=>{e.preventDefault();toast('Húzd a linket a könyvjelzősávra, majd a Facebook-csoport oldalán kattints rá.')};$('fb-import-form').onsubmit=e=>{e.preventDefault();const t=$('fb-import-text').value.trim();if(!t){toast('Illeszd be a gyűjtő által másolt szöveget.');return}try{JSON.parse(t)}catch(err){toast('Ez nem az FB-gyűjtő által másolt adat.');return}Native.importFacebookPosts(t);$('fb-import-text').value=''}}
 if(window.Native)Native.ready();else render();

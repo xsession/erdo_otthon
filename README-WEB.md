@@ -31,7 +31,7 @@ Frissítés után a `docker compose up -d --build` újraépíti és újraindítj
 
 - Az induló forráslista a Költözzbe, ingatlan.com, Zenga, Jófogás, megveszLAK, Albérlet.hu, Otthontérkép és Ingatlanok nyilvános keresőoldalait tartalmazza. A megveszLAK-ról külön figyeli a 250 000 Ft alatti, a magánszemélytől kiadó és az olcsó budapesti albérleteket, a XVII. kerületet, valamint Vecsés, Gyál, Üllő, Gyömrő és Monor albérleteit. Kézi HTTPS RSS/Atom vagy JSON adatfolyam is hozzáadható.
 - A portálok nyilvános HTML-kártyáit olvassa; egy portál oldalváltozása, JavaScriptes megjelenítése vagy kérésszűrése forráshibát okozhat. Sikertelen lekérés nem törli a már tárolt találatokat, és a Források fülön látszik az állapot.
-- A Facebook Marketplace és a privát csoportok tartalmát a szolgáltatás nem olvassa automatikusan. A csoport elmenthető, az egyes hirdetések URL-je kézzel/importálással adható hozzá. A Keresés fülön 15 figyelt albérletes csoportnév Facebook-csoportkeresésként nyitható meg; csatlakozás után a csoport facebook.com/groups/… linkjét a Források fülön lehet elmenteni.
+- A Facebook Marketplace és a privát csoportok tartalmát a szolgáltatás nem olvassa automatikusan; zárt csoportokhoz lásd a „Zárt Facebook-csoportok” részt. A csoport elmenthető, az egyes hirdetések URL-je kézzel/importálással adható hozzá. A Keresés fülön 15 figyelt albérletes csoportnév Facebook-csoportkeresésként nyitható meg; csatlakozás után a csoport facebook.com/groups/… linkjét a Források fülön lehet elmenteni.
 - A közlekedési, üzleti és rendőrségi térképréteg a projektbe csomagolt budapesti adatpillanatképeket használja. A térképcsempék az OpenStreetMap szolgáltatásából töltődnek be, ezért böngészőnek internetelérés kell. A rendőrségi pontok közelítő, nem teljes körű adatok; nem biztonsági pontszámok.
 - **Helymeghatározás:** a hirdetés szövegéből kiolvassa a budapesti kerületet (római vagy arab számmal), a környező települést (Vecsés, Gyál, Üllő, Gyömrő, Monor, Pécel stb.) és az utcát/házszámot. Utcás címnél az OpenStreetMap Nominatim adja a becsült pontot (legfeljebb 1 kérés/mp, frissítésenként legfeljebb `GEOCODE_LIMIT_PER_REFRESH`, alapból 120; az eredmény az adatbázisban gyorsítótárazva, a sikertelen keresés 30 nap után újrapróbálva). A találatot csak akkor fogadja el, ha a hirdetés kerületébe/településébe esik. Utca nélkül a kerület vagy település teljes, szaggatott területe jelenik meg (OSM-pillanatkép: `web/places.tsv`, 2026-11-28, ODbL). A címkék jelzik, hogy házszám, utca vagy csak terület alapján becsült a hely. Kikapcsolás: `GEOCODE=false`. A rendőrségi, BKK- és üzletadatok csak a budapesti adatdobozon belül (47,3–47,7 / 18,8–19,4) érhetők el, így pl. Monornál ezek hiányoznak.
 - A hirdetésből hiányzó címet, erdőtávolságot vagy felszereltséget nem találja ki. Az ismert Csillaghegy/Csillag-hegy megnevezés területi középpontot és szaggatott környékhatárt adhat, nem pontos épülethelyet.
@@ -44,6 +44,17 @@ python3 -m py_compile web/server.py
 node --check web/assets/bridge.js
 node --check web/assets/app.js
 ```
+
+## Zárt Facebook-csoportok
+
+A zárt csoportok tartalmát csak bejelentkezett tagok látják, ezért a szerver nem tölti le őket, és nem kér Facebook-jelszót. Helyette a Források fülön található **ErdőOtthon FB-gyűjtő** könyvjelző (forrás: `web/assets/fb-collector.js`) a saját böngésződben fut:
+
+1. Húzd a linket a könyvjelzősávra.
+2. Nyisd meg a csoportot a Facebookon tagként, és görgess, ameddig szeretnéd.
+3. Kattints a könyvjelzőre: a már betöltött bejegyzések szövegét és linkjét JSON-ként a vágólapra másolja. Nem görget, nem küld kérést, a hozzászólásokat kihagyja.
+4. Illeszd be a „Zárt Facebook-csoportok” mezőbe, és importáld.
+
+Az import létrehozza (vagy frissíti) a csoportot forrásként, kihagyja a lakást kereső bejegyzéseket, és a szövegből kiolvassa az árat (pl. „230e/hó”, „195k”, „220 000 Ft/hó”), a kerületet vagy települést és a csalásra utaló fordulatokat. Ugyanaz a bejegyzés újraimportálva nem duplikálódik. A Facebook-bejegyzések csak a privát (Docker) adatbázisban maradnak, a nyilvános GitHub Pages pillanatképbe nem kerülnek; a Pages-változatban az import nem érhető el. A Facebook felülete gyakran változik, ezért a gyűjtő idővel kevesebb bejegyzést találhat; tartsd be a csoport szabályait.
 
 ## Hirdető- és fotóellenőrzés
 
