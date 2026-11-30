@@ -4,7 +4,7 @@ The quickest way to see ErdőOtthon is the read-only static snapshot published o
 
 ## Steps
 
-1. Open the repository's GitHub Pages site (`https://<owner>.github.io/erdo_otthon/`).
+1. Open the GitHub Pages site: [xsession.github.io/erdo_otthon](https://xsession.github.io/erdo_otthon/) (for a fork: `https://<owner>.github.io/erdo_otthon/`).
 2. The banner at the top shows *Statikus pillanatkép · frissítve: …* — the time of the last automatic build. The workflow rebuilds it every six hours.
 3. You land on **Találatok** (Results). Scroll the cards, or type a district, forest or street in the search box.
 4. Open **Térkép** (Map) to see all located listings. Click a marker to show its nearby stops (blue) and shops (orange).

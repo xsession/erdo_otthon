@@ -42,3 +42,5 @@ pip install -r requirements-docs.txt
 mkdocs serve          # live preview at http://127.0.0.1:8000
 mkdocs build --strict # static site into _docs_site/
 ```
+
+The Pages workflow publishes it automatically: after building the app snapshot it runs `mkdocs build --site-dir _site/docs`, so the app stays at the site root and these docs appear under `/docs/` (for this repository: <https://xsession.github.io/erdo_otthon/docs/>). The test job also runs `mkdocs build --strict`, so a broken link or nav entry fails the check before anything is deployed.

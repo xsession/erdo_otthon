@@ -2,6 +2,9 @@
 
 ErdőOtthon ("forest home") is a shared finder for homes close to forests in and around Budapest. It collects public listings from property portals and feeds, removes duplicates, extracts what the advert actually says, puts each listing on a map with neighbourhood context, and tells you — honestly — which conditions are **verified** and which still need a human check.
 
+!!! tip "Open the app"
+    The live, read-only snapshot runs at **[xsession.github.io/erdo_otthon](https://xsession.github.io/erdo_otthon/)**. This documentation is published next to it under `/docs/`.
+
 It ships in three forms that share one user interface:
 
 | Form | Where it runs | Data | Good for |

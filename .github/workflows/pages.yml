@@ -1,4 +1,4 @@
-name: Tests and GitHub Pages snapshot
+name: Tests, app snapshot and docs on GitHub Pages
 
 on:
   push:
@@ -42,6 +42,10 @@ jobs:
           node tests/filter.test.cjs
           python3 tests/nearby-snapshot.test.py
           python3 tests/crime-snapshot.test.py
+      - name: Documentation builds without warnings
+        run: |
+          python3 -m pip install --quiet -r requirements-docs.txt
+          mkdocs build --strict --site-dir /tmp/docs-check
 
   build:
     needs: test
@@ -64,6 +68,10 @@ jobs:
         run: |
           mkdir -p .cache
           python3 web/build_static.py --out _site --db .cache/foresthome.sqlite3
+      - name: Build documentation into /docs/
+        run: |
+          python3 -m pip install --quiet -r requirements-docs.txt
+          mkdocs build --site-dir _site/docs
       - name: Save listing database
         if: always()
         uses: actions/cache/save@v4
